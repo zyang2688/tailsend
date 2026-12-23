@@ -168,6 +168,13 @@ class Balls(private val ctx: Context, private val app: TailApp) {
 
     fun titleOf(id: String) = shown[id]?.let { app.nickOf(it.conf)?.label?.ifEmpty { null } ?: app.titleOf(it.conf) } ?: ""
     fun centerOf(id: String) = shown[id]?.takeIf { it.showing }?.screenCenter()
+    /** 让这个球转圈（扩展在等结果）。 */
+    fun spin(id: String, on: Boolean) {
+        if (on) spinning += id else spinning -= id
+        shown[id]?.repaintState()
+    }
+    private val spinning = mutableSetOf<String>()
+
     fun gulp(id: String) = shown[id]?.gulp()
     fun sendFile(id: String, file: java.io.File, mime: String) {
         val ball = shown[id] ?: return
@@ -355,6 +362,7 @@ class Balls(private val ctx: Context, private val app: TailApp) {
 
         // ---------- 球面 ----------
         fun repaint() = face.invalidate()
+        fun repaintState() = paint()
 
         private fun paint() {
             val online = dev?.online == true
@@ -380,6 +388,7 @@ class Balls(private val ctx: Context, private val app: TailApp) {
                 else -> -1f
             }
             face.setProgress(prog)
+            face.setSpin(conf.id in spinning)
             face.setDim(!online && reqs == 0 && dragLook == 0 && rec == null)
             face.setHover(dragLook == 2)
             face.setRipple(when {

@@ -215,6 +215,8 @@ class BallFace(context: Context, private val mini: Boolean = false) : View(conte
     private var rippleAnim: ValueAnimator? = null
     private var badgeAnim: ValueAnimator? = null
     private var checkAnim: ValueAnimator? = null
+    private var spinAnim: ValueAnimator? = null
+    private var spin = 0f
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.create(Typeface.DEFAULT, 600, false) }
@@ -294,6 +296,28 @@ class BallFace(context: Context, private val mini: Boolean = false) : View(conte
         }
     }
 
+    /** 转圈：一小段灰色的弧绕着球转，表示正在等结果。 */
+    fun setSpin(on: Boolean) {
+        if (on == (spinAnim != null)) return
+        if (!on) { spinAnim?.cancel(); spinAnim = null; invalidate(); return }
+        spinAnim = ValueAnimator.ofFloat(0f, 360f).apply {
+            duration = 1100; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+            addUpdateListener { spin = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    private fun drawSpin(canvas: Canvas, cx: Float, cy: Float, r: Float, w: Float) {
+        if (spinAnim == null) return
+        arc.set(cx - r, cy - r, cx + r, cy + r)
+        p.shader = null; p.clearShadowLayer()
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeWidth = w
+        p.color = 0xD98E8E93.toInt()
+        canvas.drawArc(arc, spin - 90f, 100f, false, p)
+    }
+
     fun setBadge(text: String?) {
         if (text == badge) return
         val was = badge
@@ -328,9 +352,11 @@ class BallFace(context: Context, private val mini: Boolean = false) : View(conte
         listOf(dimAnim, hoverAnim, scaleAnim, progAnim, showAnim, rippleAnim, badgeAnim, checkAnim).forEach { it?.cancel() }
         rippleAnim = null
         rippleColor = 0
+        spinAnim?.cancel()
+        spinAnim = null
     }
 
-    /** 小圆点：浅灰半透明，没有图标和名字。传输、对勾也是灰的；只有要你点接收时才变红。 */
+    /** 小圆点：近白、半透明，没有图标和名字。传输、对勾也是灰的；只有要你点接收时才变红。 */
     private fun drawMini(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
@@ -340,7 +366,7 @@ class BallFace(context: Context, private val mini: Boolean = false) : View(conte
         canvas.save()
         canvas.scale(sc, sc, cx, cy)
         p.style = Paint.Style.FILL
-        p.color = if (badge == "!") alpha(context.color(R.color.bad), 0.75f) else blend(alpha(0xFFC9C9CE.toInt(), 0.6f * a), alpha(context.color(R.color.accent), 0.7f), hoverA)
+        p.color = if (badge == "!") alpha(context.color(R.color.bad), 0.75f) else blend(alpha(0xFFF7F7F9.toInt(), 0.85f * a), alpha(context.color(R.color.accent), 0.7f), hoverA)
         canvas.drawCircle(cx, cy, r, p)
         // 深浅各一圈极淡的边，什么底色上都找得到
         p.style = Paint.Style.STROKE
@@ -358,6 +384,7 @@ class BallFace(context: Context, private val mini: Boolean = false) : View(conte
             p.color = alpha(0xFF8E8E93.toInt(), progA)
             canvas.drawArc(arc, -90f, 360f * prog.coerceAtMost(1f), false, p)
         }
+        drawSpin(canvas, cx, cy, r + px(2.5f), px(1.5f))
         canvas.restore()
     }
 
@@ -417,6 +444,8 @@ class BallFace(context: Context, private val mini: Boolean = false) : View(conte
             p.color = alpha(blue, progA)
             if (prog > 0f) canvas.drawArc(arc, -90f, 360f * prog.coerceAtMost(1f), false, p)
         }
+
+        drawSpin(canvas, cx, cy, r + px(4f), px(2.5f))
 
         // 角标：圆的右上
         val b = badge

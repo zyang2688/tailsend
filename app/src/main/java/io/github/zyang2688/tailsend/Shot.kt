@@ -38,11 +38,11 @@ import kotlin.math.min
 
 /** 截图除了发给设备的另一种用处（见 Extra.menu）：在画面上框一块、可以写一句话，图和字交给 run（界面见 Shooter.Snip）。 */
 class ShotUse(
-    /** 蓝色按钮上的字。 */
+    /** 确认按钮上的字。 */
     val label: String,
     /** 输入框的提示。 */
     val hint: String,
-    /** 点了蓝色按钮：裁好的图和输入的字（主线程）。 */
+    /** 点了确认：裁好的图和输入的字（主线程）。 */
     val run: (Bitmap, String) -> Unit,
 )
 
@@ -227,8 +227,8 @@ class Shooter(private val service: TailService, private val balls: Balls) {
             addView(closeButton(c).apply { contentDescription = "取消"; setOnClickListener { close(true) } }, android.widget.LinearLayout.LayoutParams(c.dp(36), c.dp(36)))
             addView(TextView(c).apply {
                 text = use.label; textSize = 14f; typeface = MEDIUM; gravity = Gravity.CENTER; maxLines = 1
-                setTextColor(0xFFFFFFFF.toInt())
-                background = c.rounded(c.color(R.color.accent), 18)
+                setTextColor(0xFF3A3A3C.toInt())
+                background = c.rounded(0xFFE9E9EB.toInt(), 18) // 浅灰，不用蓝色：别太显眼
                 setPadding(c.dp(14), 0, c.dp(14), 0)
                 setOnClickListener { done() }
                 pressEffect(0.95f)
