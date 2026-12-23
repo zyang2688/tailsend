@@ -1,4 +1,4 @@
-// macbridge 把 core 编成 C 静态库给 Mac 版（Swift）用：go build -buildmode=c-archive。
+// macbridge 把 core 编成 C 库给电脑版用：Mac（Swift）是 go build -buildmode=c-archive，Linux（Python）是 c-shared。
 // 字符串一律是 UTF-8 的 C 字符串；返回的字符串要用 ts_free 释放。
 package main
 
