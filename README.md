@@ -2,7 +2,7 @@
 
 在自己的设备之间拖一下就传文件。兼容 [LocalSend](https://localsend.org) 协议（v2），额外支持走自建的 [Headscale](https://github.com/juanfont/headscale) / Tailscale 网络，并给每台设备一个可以自由拖动的悬浮球：把文件、图片、文字拖到哪个球上，就发给哪台设备。
 
-*A LocalSend-compatible file sharing app for Android and macOS that also works over your own Headscale/Tailscale tailnet, with one draggable floating bubble per device — drop anything on a bubble to send it there.*
+*A LocalSend-compatible file sharing app for Android, macOS and Linux that also works over your own Headscale/Tailscale tailnet, with one draggable floating bubble per device — drop anything on a bubble to send it there.*
 
 ## 功能
 
@@ -19,14 +19,16 @@
 |---|---|---|
 | Android | Android 10（API 29）以上 | 华为 MatePad Pro（HarmonyOS 4.2）上开发和测试。自带 tsnet，不需要装 Tailscale 客户端；悬浮球需要“悬浮窗”权限。 |
 | macOS | macOS 13 以上，Apple 芯片 | 菜单栏 App。tailnet 直接用系统里已经装好的 Tailscale 客户端。 |
+| Linux | GTK 4.14+、libadwaita 1.5+、Python 3.11+ | 托盘小工具，在 Arch Linux + niri 上开发和测试。悬浮球需要支持 wlr-layer-shell 的 Wayland 桌面（niri、Hyprland、Sway、KDE 等）；GNOME 和 X11 上没有球，把东西拖到窗口里的设备上发送。tailnet 用系统的 Tailscale。 |
 
 ## 目录
 
 ```
 core/        Go 写的核心：LocalSend v2 协议、发现、收发、信任名单、tailnet（tsnet）
-core/macbridge  给 Mac 用的 C 接口（cgo，编成静态库）
+core/macbridge  给 Mac 给 Mac 和 Linux 用的 C 接口（cgo，Mac 编成静态库，Linux 编成 .so）
 app/         Android（Kotlin），通过 gomobile 调 core
 mac/         macOS（Swift / AppKit），不需要 Xcode，swiftc 直接编
+linux/       Linux（Python / GTK4），通过 .so 调 core
 docs/        悬浮球样式规格、交互规则
 ```
 
@@ -50,6 +52,17 @@ cd mac
 ```
 
 Mac 版是本机临时签名（ad-hoc），第一次打开如果被拦，在“系统设置 → 隐私与安全性”里点“仍要打开”。
+
+**Linux**：编译还需要 gcc；运行需要 GTK4、libadwaita、PyGObject、gtk4-layer-shell，剪贴板用 wl-clipboard，截图用 grim + slurp（没有就走桌面门户）。Arch 上：
+
+```sh
+sudo pacman -S --needed go gcc gtk4 libadwaita python-gobject python-cairo gtk4-layer-shell wl-clipboard grim slurp
+cd linux
+./build.sh run        # 编 Go 核心并直接跑
+./build.sh install    # 装到 ~/.local，之后运行 tailsend 或从应用列表打开
+```
+
+开了防火墙的话要放行 53317 的 TCP 和 UDP。图片复制到剪贴板时不压缩（统一放 PNG），这点和 Mac 版不同。
 
 **测试**：
 

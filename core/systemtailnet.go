@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// 电脑上（Mac）不内置 Tailscale，用系统装的：tailnet 地址直接走系统路由，
+// 电脑上（Mac、Linux）不内置 Tailscale，用系统装的：tailnet 地址直接走系统路由，
 // 设备列表从 `tailscale status --json` 读。
 
 // SetSystemTailnet：打开后 100.x 地址走系统网络，并用系统 Tailscale 找 tailnet 里的设备。

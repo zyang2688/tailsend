@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=TailSend
+GenericName=文件传输
+Comment=在自己的设备之间拖一下就传文件，兼容 LocalSend
+Exec=tailsend
+Icon=io.github.zyang2688.tailsend
+Categories=Network;FileTransfer;
+Keywords=localsend;tailscale;headscale;share;
+StartupNotify=true
