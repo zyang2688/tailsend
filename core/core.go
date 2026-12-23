@@ -248,14 +248,19 @@ func (c *Engine) Devices() string {
 
 // Refresh：马上在局域网和 tailnet 里重新找一遍设备。
 func (c *Engine) Refresh() {
+	c.announce()
+	go c.scanTailnet()
+	go c.scanFavorites()
+}
+
+// announce：在局域网里公告一次，在线的设备会回应。要定期做：只在局域网里的设备超过 deviceTTL 没消息就当离线。
+func (c *Engine) announce() {
 	c.mu.Lock()
 	d := c.disc
 	c.mu.Unlock()
 	if d != nil {
 		d.announce()
 	}
-	go c.scanTailnet()
-	go c.scanFavorites()
 }
 
 func (c *Engine) loop() {
@@ -267,6 +272,7 @@ func (c *Engine) loop() {
 			return
 		case <-tick.C:
 			c.devices.expire()
+			c.announce()
 			c.scanTailnet()
 			c.scanFavorites()
 		}
