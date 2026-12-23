@@ -211,6 +211,10 @@ class TailApp : Application(), Platform {
     var hideOffline: Boolean
         get() = flag("hideOffline", true)
         set(v) { putFlag("hideOffline", v); dispatch(JSONObject().put("type", "balls")) }
+    /** 悬浮球样式：小圆点（很小、浅色、没有图标和名字），关掉就是标准的。 */
+    var miniBall: Boolean
+        get() = flag("miniBall", false)
+        set(v) { putFlag("miniBall", v); dispatch(JSONObject().put("type", "balls")) }
     /** 悬浮球面板里显示多久以内收到的（小时；0 = 全部）。 */
     var panelHours: Int get() = prefs.getInt("panelHours", 24); set(v) { prefs.edit().putInt("panelHours", v).apply() }
     var control: String get() = str("control"); set(v) = put("control", v.trim())

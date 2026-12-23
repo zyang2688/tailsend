@@ -48,11 +48,14 @@ class Balls(private val ctx: Context, private val app: TailApp) {
     private val shown = linkedMapOf<String, Ball>() // BallConf.id → 球
     val thumbs = LruCache<String, Bitmap>(60)
     // 球的窗口留出波纹和下面两行字的地方；圆心在窗口里的位置
-    private val winW = ctx.dp(100)
-    private val winH = ctx.dp(100)
-    private val ccx = winW / 2
-    private val ccy = ctx.dpf(BallFace.CY_DP).toInt()
-    private val rad = ctx.dpf(BallFace.R_DP).toInt()
+    private var mini = app.miniBall // 小圆点样式：窗口也跟着小，少挡一点下面的东西
+    private val winW get() = ctx.dp(if (mini) BallFace.MINI_BOX_DP else 100)
+    private val winH get() = winW
+    private val ccx get() = winW / 2
+    private val ccy get() = if (mini) winH / 2 else ctx.dpf(BallFace.CY_DP).toInt()
+    private val rad get() = ctx.dpf(if (mini) BallFace.MINI_R_DP else BallFace.R_DP).toInt()
+    /** 球的半径（截图飞进球里时用）。 */
+    val radius get() = rad
     private val screenW get() = ctx.resources.displayMetrics.widthPixels
     private val screenH get() = ctx.resources.displayMetrics.heightPixels
     private val menu = Menu()
@@ -96,6 +99,12 @@ class Balls(private val ctx: Context, private val app: TailApp) {
     /** 按设置和权限摆出或收起每个球。 */
     fun sync() {
         val want = if (Settings.canDrawOverlays(ctx)) app.balls.toList() else emptyList()
+        if (mini != app.miniBall) { // 换了样式：大小不一样，全部重摆
+            menu.dismiss(false)
+            shown.values.forEach { it.remove(false) }
+            shown.clear()
+            mini = app.miniBall
+        }
         val ids = want.map { it.id }.toSet()
         shown.keys.filter { it !in ids }.forEach { shown.remove(it)?.remove(true) }
         for (conf in want) if (conf.id !in shown) {
@@ -189,7 +198,7 @@ class Balls(private val ctx: Context, private val app: TailApp) {
     @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
     inner class Ball(val conf: BallConf) {
         private val root = FrameLayout(ctx)
-        private val face = BallFace(ctx)
+        private val face = BallFace(ctx, mini)
         private val target = DropTarget(ctx)
         private val lp = WindowManager.LayoutParams(
             winW, winH, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,

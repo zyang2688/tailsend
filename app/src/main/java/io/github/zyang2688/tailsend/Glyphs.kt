@@ -177,10 +177,13 @@ fun Context.iconPicker(current: String, onPick: (String) -> Unit): View {
  * 状态只靠：进度环（贴在圆外）、蓝色波纹（等待 / 拖上来）、红色波纹 + “!”角标（请求）、对勾、摇一下。
  * 整个区域 100×100，圆直径 62 居中（dp）。
  */
-class BallFace(context: Context) : View(context) {
+class BallFace(context: Context, private val mini: Boolean = false) : View(context) {
     companion object {
         const val R_DP = 31f
         const val CY_DP = 50f
+        /** 小圆点样式：半径，和窗口（能按的地方）的边长。 */
+        const val MINI_R_DP = 8f
+        const val MINI_BOX_DP = 40
     }
 
     var name = ""
@@ -327,7 +330,39 @@ class BallFace(context: Context) : View(context) {
         rippleColor = 0
     }
 
+    /** 小圆点：浅灰半透明，没有图标和名字。传输、对勾也是灰的；只有要你点接收时才变红。 */
+    private fun drawMini(canvas: Canvas) {
+        val cx = width / 2f
+        val cy = height / 2f
+        val r = px(MINI_R_DP)
+        val a = 1f - 0.45f * dimA
+        p.shader = null; p.clearShadowLayer(); p.strokeCap = Paint.Cap.ROUND
+        canvas.save()
+        canvas.scale(sc, sc, cx, cy)
+        p.style = Paint.Style.FILL
+        p.color = if (badge == "!") alpha(context.color(R.color.bad), 0.75f) else blend(alpha(0xFFC9C9CE.toInt(), 0.6f * a), alpha(context.color(R.color.accent), 0.7f), hoverA)
+        canvas.drawCircle(cx, cy, r, p)
+        // 深浅各一圈极淡的边，什么底色上都找得到
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = maxOf(1f, px(0.75f))
+        p.color = alpha(0xFF000000.toInt(), 0.12f * a)
+        canvas.drawCircle(cx, cy, r, p)
+        p.color = alpha(0xFFFFFFFF.toInt(), 0.35f * a)
+        canvas.drawCircle(cx, cy, r - p.strokeWidth, p)
+        if (checkA > 0f && checkT > 0f) Glyph.check(canvas, cx, cy, px(10f), checkT, alpha(0xFF6E6E73.toInt(), checkA), p)
+        if (progA > 0f && prog > 0f) {
+            val pr = r + px(2.5f)
+            arc.set(cx - pr, cy - pr, cx + pr, cy + pr)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = px(1.5f)
+            p.color = alpha(0xFF8E8E93.toInt(), progA)
+            canvas.drawArc(arc, -90f, 360f * prog.coerceAtMost(1f), false, p)
+        }
+        canvas.restore()
+    }
+
     override fun onDraw(canvas: Canvas) {
+        if (mini) { drawMini(canvas); return }
         val k = DiscColors(context.isNight())
         val blue = context.color(R.color.accent)
         val cx = width / 2f
