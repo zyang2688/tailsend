@@ -7,11 +7,13 @@ import time
 from datetime import datetime
 from urllib.parse import unquote, urlsplit
 
-from gi.repository import Gdk, Gio, GLib, GObject
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject
 
+from datacontrol import DataControl
 from store import CACHE_DIR, guess_mime, in_background
 
 DROPS = os.path.join(CACHE_DIR, "drops")  # 拖进来的图片数据、压缩的文件夹、截图
+LIMIT = 1_000_000  # 剪贴板里的图片超过这么大就压缩
 DROP_TYPES = [Gdk.FileList.__gtype__, Gdk.Texture.__gtype__, GObject.TYPE_STRING]
 IMAGE_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/bmp": "bmp"}
 
@@ -37,9 +39,52 @@ def is_image(path):
     return guess_mime(path).startswith("image/")
 
 
+def uri_list(paths):
+    return "".join(Gio.File.new_for_path(p).get_uri() + "\r\n" for p in paths).encode()
+
+
+def compress_jpeg(path):
+    """压到 LIMIT 以内的 JPEG，步骤和 Mac 版一样：长边先缩到 2560，再降质量，还不够再缩尺寸。"""
+    full = GdkPixbuf.Pixbuf.new_from_file(path).apply_embedded_orientation()  # 按拍摄方向转正
+    side, quality = min(max(full.get_width(), full.get_height()), 2560), 82
+    while True:
+        scale = side / max(full.get_width(), full.get_height())
+        width, height = (max(1, round(n * scale)) for n in (full.get_width(), full.get_height()))
+        # 透明的地方铺白底（JPEG 没有透明，不铺会变黑）
+        flat = full.composite_color_simple(width, height, GdkPixbuf.InterpType.BILINEAR, 255, 16, 0xFFFFFF, 0xFFFFFF)
+        data = flat.save_to_bufferv("jpeg", ["quality"], [str(quality)])[1]
+        if len(data) <= LIMIT or side < 400:
+            return data
+        if quality > 62:
+            quality -= 10
+        else:
+            side = int(side * 0.8)
+
+
+def image_contents(path, compress):
+    """一张图片放进剪贴板的内容 {格式: 内容}，和有没有压缩过。
+    JPEG 不转成 PNG：照片转了会大好几倍，粘贴时很卡。浏览器、Electron 类的 App 不认 JPEG 数据，
+    所以同时放文件，它们会按文件粘贴。"""
+    mime = guess_mime(path)
+    with open(path, "rb") as f:
+        data = f.read()
+    if mime not in ("image/png", "image/jpeg"):
+        mime, data = "image/png", Gdk.Texture.new_from_filename(path).save_to_png_bytes().get_data()
+    small = compress and len(data) > LIMIT
+    if small:
+        name = os.path.splitext(os.path.basename(path))[0] or "image"
+        mime, data, path = "image/jpeg", compress_jpeg(path), fresh_path(name + ".jpg")
+        with open(path, "wb") as f:
+            f.write(data)
+    if mime == "image/png":
+        return {mime: data}, small
+    return {mime: data, "text/uri-list": uri_list([path])}, small
+
+
 class Transfer:
     def __init__(self, store):
         self.store = store
+        self.control = None  # data-control 连接，第一次用到时才连
         self.wayland = bool(os.environ.get("WAYLAND_DISPLAY"))
         self.hide_bubbles = lambda hidden: None  # 界面接上：截图前把球藏起来
         self.swallow = lambda key: None  # 界面接上：球“吞”一下
@@ -150,7 +195,7 @@ class Transfer:
 
     # 放进剪贴板
     def copy_text(self, text):
-        self._copy("text/plain;charset=utf-8", text.encode(), text)
+        self._copy({"text/plain;charset=utf-8": text.encode()}, text)
 
     def copy_received(self, items):
         """一次收完：图片放图片数据（聊天软件里能直接粘贴），其他文件放文件链接。
@@ -164,23 +209,25 @@ class Transfer:
             self.copy_files(images + others)
 
     def copy_files(self, paths):
-        uris = "".join(Gio.File.new_for_path(p).get_uri() + "\r\n" for p in paths)
-        self._copy("text/uri-list", uris.encode(), Gdk.FileList.new_from_list([Gio.File.new_for_path(p) for p in paths]))
+        self._copy({"text/uri-list": uri_list(paths)}, Gdk.FileList.new_from_list([Gio.File.new_for_path(p) for p in paths]))
 
-    def copy_image(self, path):
-        # 统一转成 PNG：浏览器、Electron 类的 App 粘贴时只认它
-        def done(texture, error):
-            if error:  # 解不开的图片当普通文件放
-                self.copy_files([path])
-            else:
-                self._copy("image/png", texture[1], texture[0])
+    def copy_image(self, path, compress=None):
+        """放图片。compress 为空时按设置；菜单里的“复制”总是放原图。"""
+        compress = self.store.get("compressImages") if compress is None else compress
 
         def work():
-            texture = Gdk.Texture.new_from_filename(path)
-            if guess_mime(path) == "image/png":
-                with open(path, "rb") as f:
-                    return texture, f.read()
-            return texture, texture.save_to_png_bytes().get_data()
+            contents, small = image_contents(path, compress)
+            texture = None if self.wayland else Gdk.Texture.new_from_bytes(GLib.Bytes.new(next(iter(contents.values()))))
+            return contents, small, texture
+
+        def done(result, error):
+            if error:  # 解不开的图片当普通文件放
+                self.copy_files([path])
+                return
+            contents, small, texture = result
+            self._copy(contents, texture)
+            if small:
+                self.store.toast(f"已复制（压缩到 {len(next(iter(contents.values()))) / 1e6:.1f} MB）")
         in_background(work, done)
 
     def copy_item(self, item):
@@ -191,18 +238,26 @@ class Transfer:
             self.store.toast("文件已经不在了")
             return
         elif is_image(item["path"]):
-            self.copy_image(item["path"])
+            self.copy_image(item["path"], compress=False)
         else:
             self.copy_files([item["path"]])
         self.store.toast("已复制")
 
-    def _copy(self, mime, data, value):
+    def _copy(self, contents, value):
+        """contents：{格式: 内容}，最想让对方用的放最前面。value 是 X11 上给 GTK 的。"""
         if not self.wayland:
             Gdk.Display.get_default().get_clipboard().set(value)
             return
-        # Wayland 上没有焦点的窗口不能写剪贴板，wl-copy 走 data-control 协议可以
+        # Wayland 上没有焦点的窗口不能写剪贴板，要走 data-control 协议
 
         def work():
+            if len(contents) > 1:  # wl-copy 一次只能放一种，几种一起放要自己来
+                if not (self.control and self.control.alive):
+                    self.control = DataControl.connect()
+                if self.control:
+                    self.control.copy(contents)
+                    return
+            mime, data = next(iter(contents.items()))
             subprocess.run(["wl-copy", "--type", mime], input=data, check=True, timeout=10,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

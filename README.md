@@ -62,7 +62,7 @@ cd linux
 ./build.sh install    # 装到 ~/.local，之后运行 tailsend 或从应用列表打开
 ```
 
-开了防火墙的话要放行 53317 的 TCP 和 UDP。图片复制到剪贴板时不压缩（统一放 PNG），这点和 Mac 版不同。
+开了防火墙的话要放行 53317 的 TCP 和 UDP。剪贴板里压缩过的图片由 TailSend 自己提供，退出 TailSend 后就粘贴不了了。
 
 **测试**：
 

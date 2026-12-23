@@ -24,6 +24,7 @@ DEFAULTS = {
     "lan": True,
     "saveDir": GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or os.path.expanduser("~/Downloads"),
     "copyImages": True,
+    "compressImages": True,
     "copyFiles": True,
     "copyTexts": True,
     "hideOffline": True,

@@ -164,6 +164,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.folder.add_suffix(b)
         group.add(self.folder)
         group.add(self._switch("图片复制到剪贴板", "copyImages"))
+        group.add(self._switch("图片超过 1 MB 先压缩再复制", "compressImages", "只影响剪贴板，原图照样保存"))
         group.add(self._switch("其他文件复制到剪贴板", "copyFiles", "文件管理器里能粘贴"))
         group.add(self._switch("自己设备发来的文字复制到剪贴板", "copyTexts"))
         return group
