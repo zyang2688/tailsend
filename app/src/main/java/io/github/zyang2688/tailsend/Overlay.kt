@@ -520,11 +520,18 @@ class Balls(private val ctx: Context, private val app: TailApp) {
                             conf.y = sy.toFloat() / screenH
                             conf.right = sx > screenW / 2
                             app.saveBalls()
-                        } else if (e.actionMasked == MotionEvent.ACTION_UP) togglePanel()
+                        } else if (e.actionMasked == MotionEvent.ACTION_UP) tapped()
                     }
                 }
                 return true
             }
+        }
+
+        /** 小圆点点一下可以另有用处；面板开着、有请求等你点时还是照常。 */
+        private fun dotTap() = if (mini) app.extra?.dotTap(this@Balls, conf, app.iconOf(conf, dev)) else null
+        private fun tapped() {
+            val act = if (panelShown || requests().isNotEmpty()) null else dotTap()
+            if (act != null) act() else togglePanel()
         }
 
         /** 长按球：固定五项。菜单窗口有焦点，能直接读剪贴板。 */
@@ -535,7 +542,7 @@ class Balls(private val ctx: Context, private val app: TailApp) {
                 MenuItem("发送剪贴板") { sendClip(readClip()) },
                 MenuItem("选择文件发送…") { openApp(MainActivity.EXTRA_PICK) },
                 MenuItem("截图发送…") { shooter?.start(conf.id) },
-            ) + more + listOf(
+            ) + more + listOfNotNull(if (dotTap() != null) MenuItem("打开面板") { showPanel() } else null) + listOf(
                 null,
                 MenuItem("改名…") { startRename() },
                 MenuItem("隐藏这个球") { hideBall() },

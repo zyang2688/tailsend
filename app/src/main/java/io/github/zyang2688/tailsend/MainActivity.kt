@@ -551,7 +551,7 @@ class MainActivity : Activity() {
         }
         item("悬浮球", if (app.balls.isEmpty()) "没开" else "${app.balls.size} 个") { ballHelp() }
         item("悬浮球样式", if (app.miniBall) "小圆点" else "标准") {
-            actionSheet("悬浮球样式", "小圆点很小、颜色很浅，没有图标和名字。点一下、长按、拖文件上去都和标准的一样。",
+            actionSheet("悬浮球样式", "小圆点很小、颜色很浅，没有图标和名字。" + (app.extra?.dotHint?.ifEmpty { null } ?: "点一下、长按、拖文件上去都和标准的一样。"),
                 listOf(false to "标准", true to "小圆点").map { (k, label) ->
                     Action(if (k == app.miniBall) "$label ✓" else label, bold = k == app.miniBall) { app.miniBall = k; render() }
                 })

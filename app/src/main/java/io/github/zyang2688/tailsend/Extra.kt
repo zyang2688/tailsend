@@ -23,6 +23,10 @@ interface Extra {
     fun result(a: MainActivity, requestCode: Int, resultCode: Int): Boolean = false
     /** 球的菜单里“截图发送…”下面多加的项。icon 是这台设备的图标种类（见 guessIcon）。 */
     fun menu(balls: Balls, conf: BallConf, icon: String): List<Balls.MenuItem> = emptyList()
+    /** 小圆点样式的球被点了一下：返回要做的事，就不打开面板了（面板改从长按菜单进）。null 是照常打开面板。 */
+    fun dotTap(balls: Balls, conf: BallConf, icon: String): (() -> Unit)? = null
+    /** 选样式时补一句小圆点点一下会怎样；空的就不说。 */
+    val dotHint: String get() = ""
     /** 要截图了，自己开的悬浮窗先藏起来（hidden = true），截完再出来。 */
     fun conceal(hidden: Boolean) {}
     /** 服务停了，自己开的悬浮窗收掉。 */
