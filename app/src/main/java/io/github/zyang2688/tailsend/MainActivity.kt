@@ -287,16 +287,29 @@ class MainActivity : Activity() {
             Action("发送文字") { prompt("发给 $name", "要发的文字", "", multiline = true) { if (it.isNotEmpty()) app.sendText(d.key, it) } },
             Action("发送剪贴板里的内容") { sendClipboard(d) },
         )
-        if (ball == null) acts += Action("显示悬浮球") {
-            app.setBall(d, true)
-            if (!Settings.canDrawOverlays(this)) askOverlay()
-            render()
-        }
+        if (ball == null) acts += Action("显示悬浮球") { showBall(d) }
         acts += Action("改名…") { rename(d) }
         if (ball != null) acts += Action("关掉悬浮球", destructive = true) { app.setBall(d, false); render() }
         if (d.favorite) acts += Action("从手动添加里删掉", destructive = true) { app.removeFavorite(d.favHost); render() }
         val sub = listOfNotNull(d.model.ifEmpty { null }, if (d.online) d.vias.joinToString(" · ") { viaLabel(it) }.ifEmpty { null } else "离线").joinToString(" · ")
         actionSheet(name, sub.ifEmpty { null }, acts)
+    }
+
+    private fun showBall(d: Dev) {
+        app.setBall(d, true)
+        if (!Settings.canDrawOverlays(this)) askOverlay()
+        render()
+    }
+
+    /** 设置里点“悬浮球”：说清楚在哪开，也可以直接在这里给还没开的设备打开。 */
+    private fun ballHelp() {
+        val rest = app.devices().filter { app.ballOf(it) == null }.sortedByDescending { it.online }.take(6)
+        val how = "每台设备一个球，把文件拖到球上就发给它。在上面的设备列表里点一台设备，选“显示悬浮球”就打开了。"
+        actionSheet("悬浮球", how + when {
+            rest.isNotEmpty() -> "\n也可以直接在这里打开："
+            app.balls.isEmpty() -> "\n现在还没找到设备，先在那台设备上打开 TailSend 或 LocalSend。"
+            else -> ""
+        }, rest.map { d -> Action("显示 ${app.titleOf(d)} 的球" + if (d.online) "" else "（离线）") { showBall(d) } }, cancel = if (rest.isEmpty()) "知道了" else "取消")
     }
 
     /** 改显示名和简称（简称最多 4 个字；都留空恢复自动）。 */
@@ -536,7 +549,7 @@ class MainActivity : Activity() {
                 Action(if (k == app.autoMode) "$label ✓" else label, bold = k == app.autoMode) { app.autoMode = k; render() }
             })
         }
-        addView(row("悬浮球", value = if (app.balls.isEmpty()) "没开" else "${app.balls.size} 个"))
+        item("悬浮球", if (app.balls.isEmpty()) "没开" else "${app.balls.size} 个") { ballHelp() }
         addView(row("离线设备的球先藏起来", if (app.hideOffline) "离线超过 20 秒就藏起来，在线了再出现" else "一直显示，离线时变淡",
             trailing = toggle(app.hideOffline) { app.hideOffline = it; render() }))
         if (Build.VERSION.SDK_INT >= 30) {
