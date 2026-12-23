@@ -2,7 +2,8 @@
 
 package core
 
-import "syscall"
+import "golang.org/x/sys/unix"
 
 // SO_REUSEPORT：电脑上和官方 LocalSend 同时开着测试时也能绑上组播端口。
-func setReusePort(fd int) { syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_REUSEPORT, 1) }
+// 用 x/sys 的常量：标准库 syscall 在 linux/amd64 上没有这个。
+func setReusePort(fd int) { unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_REUSEPORT, 1) }
