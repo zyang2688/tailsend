@@ -21,6 +21,12 @@ interface Extra {
     fun settings(a: MainActivity, into: LinearLayout) {}
     /** startActivityForResult 的结果，是自己的就返回 true。 */
     fun result(a: MainActivity, requestCode: Int, resultCode: Int): Boolean = false
+    /** 球的菜单里“截图发送…”下面多加的项。icon 是这台设备的图标种类（见 guessIcon）。 */
+    fun menu(balls: Balls, conf: BallConf, icon: String): List<Balls.MenuItem> = emptyList()
+    /** 要截图了，自己开的悬浮窗先藏起来（hidden = true），截完再出来。 */
+    fun conceal(hidden: Boolean) {}
+    /** 服务停了，自己开的悬浮窗收掉。 */
+    fun stop() {}
 
     companion object {
         fun load(): Extra? = try {

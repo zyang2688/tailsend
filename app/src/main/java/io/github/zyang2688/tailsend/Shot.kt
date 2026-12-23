@@ -36,6 +36,16 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 
+/** 截图除了发给设备的另一种用处（见 Extra.menu）：预览里多一个输入框，蓝色按钮把图和字交给 run。 */
+class ShotUse(
+    /** 预览里蓝色按钮上的字。 */
+    val label: String,
+    /** 预览底下输入框的提示。 */
+    val hint: String,
+    /** 点了蓝色按钮：裁好的图和输入的字（主线程）。 */
+    val run: (Bitmap, String) -> Unit,
+)
+
 /**
  * 球菜单“截图发送…”：藏起所有球和面板，用 MediaProjection 抓一帧整屏，全屏预览里可以拖框裁剪，点“发送”发给这台设备。
  *
@@ -49,6 +59,7 @@ class Shooter(private val service: TailService, private val balls: Balls) {
     private val wm = c.getSystemService(WindowManager::class.java)
     private var projection: MediaProjection? = null
     private var pending: String? = null // 等授权的那个球
+    private var use: ShotUse? = null // 这次截图不发给设备，另有用处
     private var busy = false
     private var preview: Preview? = null
     private val thread = HandlerThread("shot").apply { start() }
@@ -58,8 +69,10 @@ class Shooter(private val service: TailService, private val balls: Balls) {
     /** 一次授权只能截一次（安卓 14 起）。 */
     private val oneShot get() = Build.VERSION.SDK_INT >= 34
 
-    fun start(ballId: String) {
+    /** use 不给就是发给这个球的设备。 */
+    fun start(ballId: String, use: ShotUse? = null) {
         if (busy) return
+        this.use = use
         ShotAccess.instance?.let { acc -> shoot(ballId, { then -> acc.grab(then) }, null); return }
         val p = projection
         if (p != null) { shoot(ballId, { then -> grab(p, then) }, p); return }
@@ -113,7 +126,7 @@ class Shooter(private val service: TailService, private val balls: Balls) {
                 if (bmp == null) {
                     balls.reveal(); busy = false
                     app.toast("截图失败")
-                } else Preview(bmp, ballId).also { preview = it }.show()
+                } else Preview(bmp, ballId, use).also { preview = it }.show()
             }
         }, 250)
     }
@@ -166,23 +179,44 @@ class Shooter(private val service: TailService, private val balls: Balls) {
 
     // =====================================================================
     /** 截好的整屏：缩小放在中间，四角拖动裁剪，底下“取消 / 发送”。 */
-    private inner class Preview(private val bmp: Bitmap, private val ballId: String) {
+    private inner class Preview(private val bmp: Bitmap, private val ballId: String, private val use: ShotUse?) {
         private val root = FrameLayout(c)
         private val crop = CropView(c, bmp)
         private val bar = c.horizontal { gravity = Gravity.CENTER }
         private var closed = false
+        private val input = use?.let {
+            android.widget.EditText(c).apply {
+                hint = it.hint; textSize = 15f; maxLines = 3
+                setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x99FFFFFF.toInt())
+                background = c.rounded(0xF23A3A3C.toInt(), 22)
+                setPadding(c.dp(18), c.dp(10), c.dp(18), c.dp(10))
+            }
+        }
 
         fun show() {
             root.setBackgroundColor(0xF0101012.toInt())
             root.addView(crop, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             val name = balls.titleOf(ballId)
             bar.addView(button("取消", false) { close(true) }, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, c.dp(44)).apply { marginEnd = c.dp(12) })
-            bar.addView(button(if (name.isEmpty()) "发送" else "发送给 $name", true) { send() },
+            bar.addView(button(use?.label ?: if (name.isEmpty()) "发送" else "发送给 $name", true) { if (use == null) send() else hand(use) },
                 android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, c.dp(44)))
-            root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            // 窗口铺满整个屏幕，自己让开底下的导航栏
+            val nav = if (Build.VERSION.SDK_INT >= 30) wm.maximumWindowMetrics.windowInsets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom else 0
+            crop.bottomRoom = c.dp(if (input == null) 104 else 160) + nav
+            val bottom = c.vertical {
+                gravity = Gravity.CENTER_HORIZONTAL
+                if (input != null) addView(input, matchWrap().apply { bottomMargin = c.dp(12) })
+                addView(bar, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            root.addView(bottom, FrameLayout.LayoutParams(if (input == null) ViewGroup.LayoutParams.WRAP_CONTENT else min(c.dp(420), c.resources.displayMetrics.widthPixels - c.dp(40)), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                bottomMargin = c.dp(28)
+                bottomMargin = c.dp(28) + nav
             })
+            // 也不会被键盘顶起来：自己把输入框和按钮挪到键盘上面
+            if (input != null && Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener { _, insets ->
+                bottom.translationY = -(insets.getInsets(android.view.WindowInsets.Type.ime()).bottom - nav).coerceAtLeast(0).toFloat()
+                insets
+            }
             root.isFocusableInTouchMode = true
             root.setOnKeyListener { _, k, e -> if (k == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP) { close(true); true } else k == KeyEvent.KEYCODE_BACK }
             val lp = WindowManager.LayoutParams(
@@ -230,13 +264,24 @@ class Shooter(private val service: TailService, private val balls: Balls) {
             root.animate().alpha(0f).setDuration(160).withEndAction { gone() }.start()
         }
 
+        private fun cut(r: android.graphics.Rect) = if (r.left == 0 && r.top == 0 && r.width() == bmp.width && r.height() == bmp.height) bmp
+            else Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height())
+
+        /** 不发给设备，交给 use。 */
+        private fun hand(use: ShotUse) {
+            if (closed) return
+            val part = cut(crop.cropRect())
+            val text = input?.text?.toString()?.trim().orEmpty()
+            close(true)
+            use.run(part, text)
+        }
+
         private fun send() {
             if (closed) return
             closed = true
             preview = null
             val r = crop.cropRect()
-            val part = if (r.left == 0 && r.top == 0 && r.width() == bmp.width && r.height() == bmp.height) bmp
-                else Bitmap.createBitmap(bmp, r.left, r.top, r.width(), r.height())
+            val part = cut(r)
             // 裁下来的那块飞进球里，球“吞”一下
             val from = crop.screenRectOf(r)
             balls.reveal()
@@ -296,10 +341,12 @@ private class CropView(context: Context, private val bmp: Bitmap) : View(context
     private var anchorX = 0f
     private var anchorY = 0f
     private val minSide get() = context.dpf(48f) / s
+    /** 底下给按钮留的高度。 */
+    var bottomRoom = context.dp(104)
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         val top = context.dp(56)
-        val bottom = context.dp(104)
+        val bottom = bottomRoom
         val side = context.dp(28)
         val aw = (w - side * 2).toFloat()
         val ah = (h - top - bottom).toFloat()

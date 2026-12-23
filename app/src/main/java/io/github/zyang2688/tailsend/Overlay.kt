@@ -90,6 +90,7 @@ class Balls(private val ctx: Context, private val app: TailApp) {
         popup.hide()
         shown.values.forEach { it.remove(false) }
         shown.clear()
+        app.extra?.stop()
     }
 
     /** 按设置和权限摆出或收起每个球。 */
@@ -147,11 +148,13 @@ class Balls(private val ctx: Context, private val app: TailApp) {
         menu.dismiss(false)
         popup.hide(false)
         shown.values.forEach { it.conceal() }
+        app.extra?.conceal(true)
     }
 
     fun reveal() {
         shown.values.forEach { it.reveal() }
         popup.refresh()
+        app.extra?.conceal(false)
     }
 
     fun titleOf(id: String) = shown[id]?.let { app.nickOf(it.conf)?.label?.ifEmpty { null } ?: app.titleOf(it.conf) } ?: ""
@@ -518,10 +521,12 @@ class Balls(private val ctx: Context, private val app: TailApp) {
         /** 长按球：固定五项。菜单窗口有焦点，能直接读剪贴板。 */
         private fun showMenu() {
             hidePanel()
+            val more = app.extra?.menu(this@Balls, conf, app.iconOf(conf, dev)).orEmpty()
             menu.show(sx, sy, rad, listOf(
                 MenuItem("发送剪贴板") { sendClip(readClip()) },
                 MenuItem("选择文件发送…") { openApp(MainActivity.EXTRA_PICK) },
                 MenuItem("截图发送…") { shooter?.start(conf.id) },
+            ) + more + listOf(
                 null,
                 MenuItem("改名…") { startRename() },
                 MenuItem("隐藏这个球") { hideBall() },
