@@ -6,6 +6,13 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private var settings: SettingsWindow?
+    private var ready = false
+    private var pendingURLs: [URL] = []
+
+    /// “共享”菜单的扩展叫过来。TailSend 没开着时会先被打开，这时网址比核心先到，等启动完再处理。
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if ready { urls.forEach(SharePicker.shared.open) } else { pendingURLs += urls }
+    }
 
     func applicationDidFinishLaunching(_ note: Notification) {
         // 只开一个
@@ -42,6 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.refresh()
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in store.refresh() }
         Core.shared.refresh()
+        ready = true
+        pendingURLs.forEach(SharePicker.shared.open)
+        pendingURLs = []
     }
 
     // 每次点开菜单现做

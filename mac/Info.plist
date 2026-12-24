@@ -14,6 +14,11 @@
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSLocalNetworkUsageDescription</key><string>TailSend 要在局域网里发现设备、收发文件（LocalSend 协议）。</string>
+	<key>CFBundleURLTypes</key>
+	<array><dict>
+		<key>CFBundleURLName</key><string>io.github.zyang2688.tailsend.mac</string>
+		<key>CFBundleURLSchemes</key><array><string>tailsend</string></array>
+	</dict></array>
 	<key>NSBonjourServices</key><array><string>_localsend._tcp</string></array>
 </dict>
 </plist>

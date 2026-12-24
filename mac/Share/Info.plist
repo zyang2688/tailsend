@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key><string>io.github.zyang2688.tailsend.mac.share</string>
+	<key>CFBundleName</key><string>TailSend</string>
+	<key>CFBundleDisplayName</key><string>TailSend</string>
+	<key>CFBundleExecutable</key><string>TailSendShare</string>
+	<key>CFBundlePackageType</key><string>XPC!</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
+	<key>CFBundleShortVersionString</key><string>0.1</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>LSMinimumSystemVersion</key><string>13.0</string>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key><string>com.apple.share-services</string>
+		<key>NSExtensionPrincipalClass</key><string>ShareViewController</string>
+		<key>NSExtensionAttributes</key>
+		<dict>
+			<key>NSExtensionActivationRule</key>
+			<dict>
+				<key>NSExtensionActivationSupportsFileWithMaxCount</key><integer>1000</integer>
+				<key>NSExtensionActivationSupportsImageWithMaxCount</key><integer>1000</integer>
+				<key>NSExtensionActivationSupportsMovieWithMaxCount</key><integer>1000</integer>
+				<key>NSExtensionActivationSupportsWebURLWithMaxCount</key><integer>100</integer>
+				<key>NSExtensionActivationSupportsText</key><true/>
+			</dict>
+		</dict>
+	</dict>
+</dict>
+</plist>

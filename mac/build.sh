@@ -27,6 +27,18 @@ swiftc -O -swift-version 5 -target arm64-apple-macos13.0 \
   -o "$APP/Contents/MacOS/TailSend"
 cp Info.plist "$APP/Contents/Info.plist"
 [ -f build/AppIcon.icns ] && cp build/AppIcon.icns "$APP/Contents/Resources/"
+
+# 系统“共享”菜单的扩展（必须在沙盒里，先签它再签外面的 App）
+EXT="$APP/Contents/PlugIns/TailSendShare.appex"
+mkdir -p "$EXT/Contents/MacOS" "$EXT/Contents/Resources"
+swiftc -O -swift-version 5 -target arm64-apple-macos13.0 -module-name TailSendShare \
+  -parse-as-library -application-extension Share/*.swift \
+  -framework AppKit -framework UniformTypeIdentifiers -Xlinker -e -Xlinker _NSExtensionMain \
+  -o "$EXT/Contents/MacOS/TailSendShare"
+cp Share/Info.plist "$EXT/Contents/Info.plist"
+[ -f build/AppIcon.icns ] && cp build/AppIcon.icns "$EXT/Contents/Resources/"
+codesign --force --sign - --identifier io.github.zyang2688.tailsend.mac.share --entitlements Share/Share.entitlements "$EXT"
+
 codesign --force --sign - --identifier io.github.zyang2688.tailsend.mac "$APP"
 echo "== 好了：$APP"
 
@@ -35,6 +47,10 @@ if [ "${1:-}" = "install" ]; then
   pkill -x TailSend 2>/dev/null && sleep 1 || true
   rm -rf ~/Applications/TailSend.app
   cp -R "$APP" ~/Applications/
+  # 登记“共享”菜单的扩展并打开；build/ 里那份不登记，免得系统认错
+  pluginkit -r "$ROOT/mac/build/TailSend.app/Contents/PlugIns/TailSendShare.appex" 2>/dev/null || true
+  pluginkit -a ~/Applications/TailSend.app/Contents/PlugIns/TailSendShare.appex || true
+  pluginkit -e use -i io.github.zyang2688.tailsend.mac.share || true
   open ~/Applications/TailSend.app
   echo "== 已装到 ~/Applications/TailSend.app 并打开"
 fi
