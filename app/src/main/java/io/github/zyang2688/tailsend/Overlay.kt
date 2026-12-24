@@ -543,7 +543,7 @@ class Balls(private val ctx: Context, private val app: TailApp) {
             if (act != null) act() else togglePanel()
         }
 
-        /** 长按球：固定五项。菜单窗口有焦点，能直接读剪贴板。 */
+        /** 长按球：固定六项。菜单窗口有焦点，能直接读剪贴板。 */
         private fun showMenu() {
             hidePanel()
             val more = app.extra?.menu(this@Balls, conf, app.iconOf(conf, dev)).orEmpty()
@@ -551,11 +551,18 @@ class Balls(private val ctx: Context, private val app: TailApp) {
                 MenuItem("发送剪贴板") { sendClip(readClip()) },
                 MenuItem("选择文件发送…") { openApp(MainActivity.EXTRA_PICK) },
                 MenuItem("截图发送…") { shooter?.start(conf.id) },
+                MenuItem("拍照发送…") { takePhoto() },
             ) + more + listOfNotNull(if (dotTap() != null) MenuItem("打开面板") { showPanel() } else null) + listOf(
                 null,
                 MenuItem("改名…") { startRename() },
                 MenuItem("隐藏这个球") { hideBall() },
             ))
+        }
+
+        /** 先看对方在不在，别拍完了才说发不了。 */
+        private fun takePhoto() {
+            val d = dev ?: app.devices().firstOrNull { conf.matches(it) }
+            if (d?.online == true) PhotoActivity.open(ctx, conf.id) else { app.toast("$title 不在线"); shake() }
         }
 
         private fun hideBall() {

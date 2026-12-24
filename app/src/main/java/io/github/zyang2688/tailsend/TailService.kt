@@ -60,6 +60,11 @@ class TailService : Service() {
                     shooter?.granted(code, data)
                 } else shooter?.denied()
             }
+            ACTION_PHOTO -> {
+                syncOverlay()
+                val file = java.io.File(intent.getStringExtra("file") ?: "")
+                balls?.sendFile(intent.getStringExtra("ball") ?: "", file, "image/jpeg")
+            }
             ACTION_ACCEPT, ACTION_REJECT -> {
                 val id = intent.getStringExtra("id") ?: ""
                 app.respond(id, intent.action == ACTION_ACCEPT)
@@ -166,12 +171,20 @@ class TailService : Service() {
         private const val ACTION_REJECT = "reject"
         private const val ACTION_QUIT = "quit"
         private const val ACTION_SHOT = "shot"
+        private const val ACTION_PHOTO = "photo"
 
         /** CaptureActivity 拿到（或没拿到）录屏授权：交给服务。 */
         fun shotResult(context: Context, code: Int, data: Intent?) {
             try {
                 context.startForegroundService(Intent(context, TailService::class.java).setAction(ACTION_SHOT).putExtra("code", code).putExtra("data", data))
             } catch (e: Exception) { android.util.Log.w(TailApp.TAG, "shot", e) }
+        }
+
+        /** PhotoActivity 拍好了：交给这个球发。 */
+        fun photoTaken(context: Context, ballId: String, file: java.io.File) {
+            try {
+                context.startForegroundService(Intent(context, TailService::class.java).setAction(ACTION_PHOTO).putExtra("ball", ballId).putExtra("file", file.path))
+            } catch (e: Exception) { android.util.Log.w(TailApp.TAG, "photo", e) }
         }
 
         /** 启动或刷新服务（悬浮球开关变了、拿到悬浮窗权限后也调这个）。后台时系统可能不让启动，就算了。 */

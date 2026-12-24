@@ -64,6 +64,19 @@
             android:exported="false"
             android:taskAffinity=""
             android:theme="@style/Theme.Tail.Clear" />
+        <!-- 拍照发送：打开系统相机。不要声明 CAMERA 权限，声明了就得先授权才能调系统相机 -->
+        <activity
+            android:name=".PhotoActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Tail.Clear" />
+        <provider
+            android:name=".PhotoProvider"
+            android:authorities="${applicationId}.photo"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <!-- 截图发送用的无障碍服务：只截屏（打开后截图不再每次弹“共享屏幕”） -->
         <service
             android:name=".ShotAccess"
