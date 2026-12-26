@@ -81,7 +81,7 @@ func newServer(c *Engine) *server {
 
 func (s *server) serve(ln net.Listener) { go s.http.Serve(tls.NewListener(ln, s.tls)) }
 
-// serveTailnet：tailnet 上的监听。从这里进来的连接打上记号，“仅 tailnet 自动接收”认的是这个记号，
+// serveTailnet：tailnet 上的监听。从这里进来的连接打上记号，“仅自己的设备自动接收”先看这个记号（再看是不是自己的机器，见 fromMine），
 // 不看对方 IP（局域网里的人可以把自己的地址设成 100.x 来冒充）。
 func (s *server) serveTailnet(ln net.Listener) {
 	go s.http.Serve(tls.NewListener(tailnetListener{ln}, s.tls))
@@ -114,6 +114,12 @@ func (s *server) viaOf(r *http.Request) string {
 	}
 	return "lan"
 }
+
+// fromMine：从 tailnet 进来，而且是自己的机器。tailnet 里还可能有别人的机器和共享的服务器，它们不算。
+func (s *server) fromMine(r *http.Request) bool {
+	return s.viaOf(r) == "tailnet" && s.c.ownPeer(remoteIP(r))
+}
+
 func (s *server) close() { s.http.Close() }
 
 func remoteIP(r *http.Request) string {
@@ -163,7 +169,7 @@ func (s *server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if fp, ok, verified := verifiedFingerprint(r, info.Fingerprint); ok && fp != s.c.id.fingerprint {
-		if verified && s.viaOf(r) == "tailnet" {
+		if verified && !s.c.trusted.has(fp) && s.fromMine(r) {
 			s.c.trusted.add(fp)
 		}
 		ip := remoteIP(r)
@@ -230,11 +236,14 @@ func (s *server) handlePrepare(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := remoteIP(r)
 	via := s.viaOf(r)
-	if verified && via == "tailnet" {
-		s.c.trusted.add(fp)
-	}
 	// 在 tailnet 上见过的自己的设备：从局域网来也算
-	trusted := via == "tailnet" || (verified && s.c.trusted.has(fp))
+	trusted := verified && s.c.trusted.has(fp)
+	if !trusted && s.fromMine(r) {
+		trusted = true
+		if verified {
+			s.c.trusted.add(fp)
+		}
+	}
 	if req.Info.Port != 0 {
 		s.c.devices.seen(req.Info, fp, address{Host: ip, Port: req.Info.Port, Protocol: orHTTPS(req.Info.Protocol), Via: via}, "")
 	}

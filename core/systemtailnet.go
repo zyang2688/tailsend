@@ -16,7 +16,7 @@ import (
 func (c *Engine) SetSystemTailnet(on bool) {
 	c.systemTailnet = on
 	if on {
-		go c.scanTailnet()
+		go c.scan.pass(c.ctx, true)
 	}
 }
 
@@ -43,6 +43,8 @@ type systemPeer struct {
 	DNSName      string
 	TailscaleIPs []string
 	Online       bool
+	UserID       int64
+	Tags         []string
 }
 
 func systemTailnetStatus(ctx context.Context) (*systemStatus, error) {
@@ -61,24 +63,22 @@ func systemTailnetStatus(ctx context.Context) (*systemStatus, error) {
 	return &st, nil
 }
 
-// systemPeers：系统 Tailscale 里在线的其他机器（IPv4 → 名字）。
-func systemPeers(ctx context.Context) map[netip.Addr]string {
-	out := map[netip.Addr]string{}
+// systemPeers：系统 Tailscale 里的其他机器。第二个值：拿没拿到状态（没装、没连上都是 false）。
+func systemPeers(ctx context.Context) (map[netip.Addr]tailPeer, bool) {
 	st, err := systemTailnetStatus(ctx)
-	if err != nil {
-		return out
+	if err != nil || st.BackendState != "Running" || st.Self == nil {
+		return nil, false
 	}
+	out := map[netip.Addr]tailPeer{}
 	for _, p := range st.Peer {
-		if !p.Online {
-			continue
-		}
+		own := p.UserID == st.Self.UserID && len(p.Tags) == 0
 		for _, text := range p.TailscaleIPs {
-			if ip, err := netip.ParseAddr(text); err == nil && ip.Is4() {
-				out[ip] = strings.SplitN(p.DNSName, ".", 2)[0]
+			if ip, err := netip.ParseAddr(text); err == nil {
+				out[ip] = tailPeer{name: strings.TrimSuffix(p.DNSName, "."), online: p.Online, own: own}
 			}
 		}
 	}
-	return out
+	return out, true
 }
 
 // systemTailnetInfo：给状态显示用。

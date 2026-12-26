@@ -13,11 +13,12 @@ import (
 const deviceTTL = 2 * time.Minute
 
 type address struct {
-	Host     string `json:"host"`
-	Port     int    `json:"port"`
-	Protocol string `json:"protocol"`
-	Via      string `json:"via"` // lan | tailnet | manual
-	seen     time.Time
+	Host     string    `json:"host"`
+	Port     int       `json:"port"`
+	Protocol string    `json:"protocol"`
+	Via      string    `json:"via"` // lan | tailnet | manual
+	seen     time.Time // 最近确认在线；tailnet 里的可以只凭 tailscale 的状态续上
+	heard    time.Time // 最近真的跟它通过话
 }
 
 type Device struct {
@@ -116,6 +117,7 @@ func (l *deviceList) seen(info DeviceInfo, fingerprint string, addr address, fav
 		return
 	}
 	addr.seen = time.Now()
+	addr.heard = addr.seen
 	l.mu.Lock()
 	d := l.byKey[fingerprint]
 	if favHost != "" {
@@ -155,6 +157,90 @@ func (l *deviceList) seen(info DeviceInfo, fingerprint string, addr address, fav
 	sortAddresses(d.Addresses)
 	l.mu.Unlock()
 	l.onChange()
+}
+
+// heard：这台设备最近一次真的有回应是什么时候（走哪条路都算：在局域网里答应了，就说明 App 开着）。
+// 第二个值：认不认识这个地址。
+func (l *deviceList) heard(host, via string) (time.Time, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, d := range l.byKey {
+		known, last := false, time.Time{}
+		for _, a := range d.Addresses {
+			if a.Host == host && a.Via == via && !a.seen.IsZero() {
+				known = true
+			}
+			if a.heard.After(last) {
+				last = a.heard
+			}
+		}
+		if known {
+			return last, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// touch：tailscale 说这台机器还在线，续上，不算通过话。
+func (l *deviceList) touch(host string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, d := range l.byKey {
+		for i := range d.Addresses {
+			if a := &d.Addresses[i]; a.Host == host && !a.seen.IsZero() {
+				a.seen = time.Now()
+			}
+		}
+	}
+}
+
+// doubt：发送时连不上，下一轮就去问，不等 recheckEvery。
+func (l *deviceList) doubt(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if d := l.byKey[key]; d != nil {
+		for i := range d.Addresses {
+			d.Addresses[i].heard = time.Time{}
+		}
+	}
+}
+
+// grace：还在列表里的设备至少再留这么久才会过期。
+func (l *deviceList) grace(keep time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	floor := time.Now().Add(keep - deviceTTL)
+	for _, d := range l.byKey {
+		for i := range d.Addresses {
+			if a := &d.Addresses[i]; !a.seen.IsZero() && a.seen.Before(floor) {
+				a.seen = floor
+			}
+		}
+	}
+}
+
+// quietLAN：只能走局域网、又有一阵没回应公告的设备，要直接问一次。
+func (l *deviceList) quietLAN(after time.Duration) []target {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []target
+	for _, d := range l.byKey {
+		var quiet []target
+		alive := false
+		for _, a := range d.Addresses {
+			switch {
+			case a.seen.IsZero():
+			case time.Since(a.seen) < after:
+				alive = true
+			case a.Via == "lan":
+				quiet = append(quiet, target{host: a.Host, port: a.Port, via: "lan"})
+			}
+		}
+		if !alive {
+			out = append(out, quiet...)
+		}
+	}
+	return out
 }
 
 func sortAddresses(list []address) {

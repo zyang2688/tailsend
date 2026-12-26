@@ -107,7 +107,7 @@ func (c *Engine) register(ctx context.Context, addr address) (DeviceInfo, string
 	fp := info.Fingerprint
 	if res.TLS != nil && len(res.TLS.PeerCertificates) > 0 {
 		fp = fingerprintOf(res.TLS.PeerCertificates[0].Raw)
-		if addr.Via == "tailnet" && fp != c.id.fingerprint {
+		if addr.Via == "tailnet" && fp != c.id.fingerprint && !c.trusted.has(fp) && c.ownPeer(addr.Host) {
 			c.trusted.add(fp)
 		}
 	}
@@ -119,6 +119,9 @@ func (c *Engine) probe(ctx context.Context, host string, port int, via, favHost 
 	addr := address{Host: host, Port: port, Protocol: "https", Via: via}
 	info, fp, err := c.register(ctx, addr)
 	if err != nil {
+		if op := (*net.OpError)(nil); errors.As(err, &op) && op.Op == "dial" {
+			return false // 端口都连不上，换 http 也一样
+		}
 		addr.Protocol = "http" // 对方可能关了加密
 		if info, fp, err = c.register(ctx, addr); err != nil {
 			return false
@@ -129,47 +132,6 @@ func (c *Engine) probe(ctx context.Context, host string, port int, via, favHost 
 	}
 	c.devices.seen(info, fp, addr, favHost)
 	return true
-}
-
-// scanTailnet：问一遍 tailnet 里每台在线的机器，开着 LocalSend 的就是设备。
-// 同时也把自己介绍给了它们，对方的 LocalSend 里会出现这台平板。
-func (c *Engine) scanTailnet() {
-	ctx, cancel := context.WithTimeout(c.ctx, 20*time.Second)
-	defer cancel()
-	peers := c.tn.onlinePeers(ctx)
-	if c.systemTailnet {
-		peers = systemPeers(ctx)
-	}
-	done := make(chan struct{}, len(peers))
-	for ip := range peers {
-		go func() {
-			c.probe(ctx, ip.String(), Port, "tailnet", "")
-			done <- struct{}{}
-		}()
-	}
-	for range peers {
-		<-done
-	}
-}
-
-func (c *Engine) scanFavorites() {
-	ctx, cancel := context.WithTimeout(c.ctx, 20*time.Second)
-	defer cancel()
-	favs := c.config().Favorites
-	done := make(chan struct{}, len(favs))
-	for _, f := range favs {
-		go func() {
-			host := f.Host
-			if ip := c.tn.resolve(ctx, host); ip.IsValid() {
-				host = ip.String()
-			}
-			c.probe(ctx, host, portOr(f.Port), "manual", f.Host)
-			done <- struct{}{}
-		}()
-	}
-	for range favs {
-		<-done
-	}
 }
 
 // httpError：对方返回的状态码换成用户看得懂的话（含义见 LocalSend 协议）。

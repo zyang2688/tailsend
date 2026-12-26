@@ -80,8 +80,6 @@ class App(Adw.Application):
         self.store.refresh()
         GLib.timeout_add_seconds(5, self.store.refresh)
         core.refresh()
-        # 局域网设备 2 分钟没消息核心就当它离线，这边隔一会儿公告一次，对方会回应
-        GLib.timeout_add_seconds(60, lambda: core.refresh() or True)
         self.hold()  # 关了窗口也继续收
 
     def _floating(self):

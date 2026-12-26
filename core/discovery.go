@@ -15,7 +15,7 @@ import (
 
 // 局域网发现：UDP 组播 224.0.0.167:53317。收到别人的公告就记下它，再用 HTTPS /register 回应
 // （对方就能看到我们）；回应失败时按 2.0 的老办法用组播回一条 announce=false。
-// tailnet 里没有组播，那边靠 scanTailnet 挨个问。
+// tailnet 里没有组播，那边靠 scan.go 挨个问。
 
 type discovery struct {
 	c      *Engine

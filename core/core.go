@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sync"
@@ -73,12 +74,14 @@ type Engine struct {
 	lanPort int // 测试用；0 是 53317
 	lanErr  string
 	disc    *discovery
+	scan    *scanner
 	sends   map[string]*sending
 	ctx     context.Context
 	cancel  context.CancelFunc
 
-	emitHook      func(map[string]any) // 测试用
-	systemTailnet bool                 // 测试用：电脑上开着 Tailscale，100.x 直接走系统
+	emitHook      func(map[string]any)           // 测试用
+	peersHook     func() map[netip.Addr]tailPeer // 测试用
+	systemTailnet bool                           // 测试用：电脑上开着 Tailscale，100.x 直接走系统
 }
 
 // NewEngine 准备好身份和服务端，还不连网。dir 是 App 私有目录。
@@ -110,9 +113,11 @@ func NewEngine(dir string, platform Platform) (*Engine, error) {
 	c.tn.onState = func() { c.emit(map[string]any{"type": "state"}) }
 	c.tn.onListen = func(ln net.Listener) {
 		c.server.serveTailnet(ln)
-		go c.scanTailnet() // 一连上就去找 tailnet 里开着 LocalSend 的机器
+		go c.scan.pass(c.ctx, true) // 一连上就去找 tailnet 里开着 LocalSend 的机器
 	}
-	go c.loop()
+	c.scan = &scanner{devices: c.devices, peers: c.tailPeers, favs: func() []Favorite { return c.config().Favorites },
+		probe: c.probe, announce: c.announce}
+	go c.scan.loop(c.ctx)
 	return c, nil
 }
 
@@ -135,7 +140,7 @@ func (c *Engine) SetConfig(text string) error {
 	c.mu.Unlock()
 	c.devices.setFavorites(cfg.Favorites)
 	c.applyLAN()
-	go c.scanFavorites()
+	go c.scan.pass(c.ctx, false) // 新加的设备还没问过，会马上问
 	return nil
 }
 
@@ -249,8 +254,33 @@ func (c *Engine) Devices() string {
 // Refresh：马上在局域网和 tailnet 里重新找一遍设备。
 func (c *Engine) Refresh() {
 	c.announce()
-	go c.scanTailnet()
-	go c.scanFavorites()
+	go c.scan.pass(c.ctx, true)
+}
+
+// SetIdle：省电模式（安卓锁屏时用）。停掉定时的公告和扫描，设备列表保持原样，收文件照常；关掉时马上找一轮。
+func (c *Engine) SetIdle(idle bool) { c.scan.setIdle(c.ctx, idle) }
+
+// tailPeers：tailnet 里的其他机器和在不在线，读的是本机 tailscale 的状态，不会去连它们。
+func (c *Engine) tailPeers(ctx context.Context) (map[netip.Addr]tailPeer, bool) {
+	if c.peersHook != nil {
+		return c.peersHook(), true
+	}
+	if c.systemTailnet {
+		return systemPeers(ctx)
+	}
+	return c.tn.peers(ctx)
+}
+
+// ownPeer：这个 tailnet 地址是不是自己的机器（同一个用户、没打标签）。拿不到状态时当作不是，宁可多问一次。
+func (c *Engine) ownPeer(host string) bool {
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(c.ctx, 3*time.Second)
+	defer cancel()
+	peers, _ := c.tailPeers(ctx)
+	return peers[ip.Unmap()].own
 }
 
 // announce：在局域网里公告一次，在线的设备会回应。要定期做：只在局域网里的设备超过 deviceTTL 没消息就当离线。
@@ -260,22 +290,6 @@ func (c *Engine) announce() {
 	c.mu.Unlock()
 	if d != nil {
 		d.announce()
-	}
-}
-
-func (c *Engine) loop() {
-	tick := time.NewTicker(30 * time.Second)
-	defer tick.Stop()
-	for {
-		select {
-		case <-c.ctx.Done():
-			return
-		case <-tick.C:
-			c.devices.expire()
-			c.announce()
-			c.scanTailnet()
-			c.scanFavorites()
-		}
 	}
 }
 

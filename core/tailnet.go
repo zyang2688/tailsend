@@ -259,28 +259,24 @@ func statusOf(ctx context.Context, srv *tsnet.Server) (*ipnstate.Status, error) 
 	return lc.Status(ctx)
 }
 
-// onlinePeers：在线的其他机器的 tailnet IPv4 地址和名字。
-func (t *tailnet) onlinePeers(ctx context.Context) map[netip.Addr]string {
-	out := map[netip.Addr]string{}
+// peers：其他机器的 tailnet 地址、名字和在不在线。第二个值：拿没拿到状态。
+func (t *tailnet) peers(ctx context.Context) (map[netip.Addr]tailPeer, bool) {
 	srv, ok := t.running()
 	if !ok {
-		return out
+		return nil, false
 	}
 	st, err := statusOf(ctx, srv)
-	if err != nil {
-		return out
+	if err != nil || st.Self == nil {
+		return nil, false
 	}
+	out := map[netip.Addr]tailPeer{}
 	for _, p := range st.Peer {
-		if !p.Online {
-			continue
-		}
+		own := p.UserID == st.Self.UserID && (p.Tags == nil || p.Tags.Len() == 0)
 		for _, ip := range p.TailscaleIPs {
-			if ip.Is4() {
-				out[ip] = strings.SplitN(p.DNSName, ".", 2)[0]
-			}
+			out[ip] = tailPeer{name: strings.TrimSuffix(p.DNSName, "."), online: p.Online, own: own}
 		}
 	}
-	return out
+	return out, true
 }
 
 func (t *tailnet) networkChanged(route string, moved bool) {

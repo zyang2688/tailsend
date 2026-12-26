@@ -205,6 +205,7 @@ func (c *Engine) runSend(ctx context.Context, id string, dev Device, files []Out
 		if ctx.Err() != nil {
 			report("canceled", 0, nil, extra)
 		} else {
+			c.devices.doubt(dev.Key) // 可能对方已经退出了，早点去确认
 			report("failed", 0, lastErr, extra)
 		}
 		return

@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -240,13 +241,27 @@ func TestAutoAcceptTailnetOnly(t *testing.T) {
 	}
 	b.Respond(req["id"].(string), false)
 
-	// 从 tailnet 口进来：直接收
+	// 从 tailnet 口进来，但是别人的机器（或者打了标签）：也要问，而且不记进信任表
+	own := false
+	b.peersHook = func() map[netip.Addr]tailPeer {
+		return map[netip.Addr]tailPeer{netip.MustParseAddr("127.0.0.1"): {name: "a", online: true, own: own}}
+	}
 	a.devices.byKey = map[string]*Device{}
 	know(t, a, b, tailPort)
 	a.Send(b.id.fingerprint, string(files), "")
-	req = bev.wait(t, "tailnet 的请求", func(ev map[string]any) bool { return ev["type"] == "request" })
-	if req["auto"] != true || req["via"] != "tailnet" {
-		t.Fatalf("tailnet 进来的应该自动收：%v", req)
+	req = bev.wait(t, "别人的请求", func(ev map[string]any) bool { return ev["type"] == "request" })
+	if req["auto"] == true || req["via"] != "tailnet" || req["trusted"] == true || b.trusted.has(a.id.fingerprint) {
+		t.Fatalf("tailnet 里别人的机器不该自动收：%v", req)
+	}
+	b.Respond(req["id"].(string), false)
+	bev.wait(t, "拒绝完", func(ev map[string]any) bool { return ev["type"] == "receive" && ev["state"] == "rejected" })
+
+	// 自己的机器：直接收
+	own = true
+	a.Send(b.id.fingerprint, string(files), "")
+	req = bev.wait(t, "自己的请求", func(ev map[string]any) bool { return ev["type"] == "request" })
+	if req["auto"] != true || req["via"] != "tailnet" || !b.trusted.has(a.id.fingerprint) {
+		t.Fatalf("自己的机器应该自动收：%v", req)
 	}
 	bev.wait(t, "收到", func(ev map[string]any) bool { return ev["type"] == "received" })
 }
